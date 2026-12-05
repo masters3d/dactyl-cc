@@ -138,6 +138,7 @@ Key& Key::SetPosition(double x, double y, double z) {
 
 Key& Key::SetParent(const Key& key) {
   parent_transforms = key.GetTransforms();
+  parent_identifier = key.name;
   return *this;
 }
 
@@ -152,6 +153,20 @@ TransformList Key::GetTransforms() const {
   transforms.Append(parent_transforms);
   return transforms;
 }
+
+ void Key::description() const  {
+      printf("Start of Key: %s\n", name.c_str());
+      printf("Transforms:\n");
+      local_transforms.description();
+      if (parent_identifier != "") {
+		printf("Parent: %s\n", parent_identifier.c_str());
+      } else {
+        printf("Parent Transforms:\n");
+        parent_transforms.description();
+      }
+      printf("End of Key: %s\n", name.c_str());
+  }
+
 
 TransformList Key::GetSwitchTransforms() const {
   double switch_z_offset = type == KeyType::DSA ? kDsaSwitchZOffset : kSaSwitchZOffset;
@@ -305,6 +320,49 @@ TransformList Key::GetBottomLeftInternal() const {
 
 TransformList Key::GetMiddle() const {
   return GetSwitchTransforms();
+}
+
+TransformList Key::GetMiddleBottom() const {
+  TransformList transforms;
+  transforms.AddTransform(
+      {0,-1 * extra_width_bottom, 0});
+  return transforms.Append(GetMiddleBottomInternal());
+}
+TransformList Key::GetMiddleTop() const {
+  TransformList transforms;
+  transforms.AddTransform({0, extra_width_top, 0});
+  return transforms.Append(GetMiddleTopInternal());
+}
+TransformList Key::GetMiddleLeft() const {
+  TransformList transforms;
+  transforms.AddTransform({-1* extra_width_left, 0, 0});
+  return transforms.Append(GetMiddleLeftInternal());
+}
+TransformList Key::GetMiddleRight() const {
+  TransformList transforms;
+  transforms.AddTransform({extra_width_right, 0, 0});
+  return transforms.Append(GetMiddleRightInternal());
+}
+
+TransformList Key::GetMiddleBottomInternal() const {
+  TransformList transforms;
+  transforms.AddTransform({0, -1 * kSwitchHorizontalOffset, 0});
+  return transforms.Append(GetSwitchTransforms());
+}
+TransformList Key::GetMiddleTopInternal() const {
+  TransformList transforms;
+  transforms.AddTransform({0, kSwitchHorizontalOffset, 0});
+  return transforms.Append(GetSwitchTransforms());
+}
+TransformList Key::GetMiddleLeftInternal() const {
+  TransformList transforms;
+  transforms.AddTransform({-1 * kSwitchHorizontalOffset, 0, 0});
+  return transforms.Append(GetSwitchTransforms());
+}
+TransformList Key::GetMiddleRightInternal() const {
+  TransformList transforms;
+  transforms.AddTransform({kSwitchHorizontalOffset, 0, 0});
+  return transforms.Append(GetSwitchTransforms());
 }
 
 std::vector<TransformList> Key::GetCorners(double offset) const {

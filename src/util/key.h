@@ -1,7 +1,7 @@
 #pragma once
 
 #include <functional>
-#include <glm/glm.hpp>
+#include "../glm/glm.hpp"
 #include <memory>
 #include <string>
 
@@ -34,6 +34,8 @@ const double kSwitchHorizontalOffset = kSwitchWidth / 2 + kWallWidth;
 // This is the distance between the top of the switch plate and the tip of the switch stem.
 const double kSwitchTipOffset = 10;
 
+enum class CornerLocation { TOP_LEFT, TOP_RIGHT, BOTTOM_RIGHT, BOTTOM_LEFT };
+
 enum class KeyType {
   DSA,
   SA,            // Row 3
@@ -58,6 +60,7 @@ struct Key {
   // files.
   std::string name;
 
+  std::string parent_identifier = "";
   TransformList parent_transforms;
   TransformList local_transforms;
 
@@ -96,6 +99,8 @@ struct Key {
   TransformList GetTransforms() const;
   TransformList GetSwitchTransforms() const;
 
+  void description() const;
+
   Shape GetSwitch() const;
   Shape GetInverseSwitch() const;
   // Used to subtract and clear space in the key cap's path. Vertical length can be explicitly
@@ -115,6 +120,11 @@ struct Key {
   // middle point.
   TransformList GetMiddle() const;
 
+  TransformList GetMiddleBottom() const;
+  TransformList GetMiddleTop() const;
+  TransformList GetMiddleLeft() const;
+  TransformList GetMiddleRight() const;
+
   // Corners clockwise starting at top left. Will have size 4.
   std::vector<TransformList> GetCorners(double offset = 0) const;
 
@@ -124,7 +134,29 @@ struct Key {
   TransformList GetTopLeftInternal() const;
   TransformList GetBottomRightInternal() const;
   TransformList GetBottomLeftInternal() const;
+
+  TransformList GetMiddleBottomInternal() const;
+  TransformList GetMiddleTopInternal() const;
+  TransformList GetMiddleLeftInternal() const;
+  TransformList GetMiddleRightInternal() const;
 };
+
+
+struct GridCorner {
+ public:
+  GridCorner(Key* key, CornerLocation location, size_t index_row, size_t index_column)
+      : key(key), location(location), index_column(index_column), index_row(index_row) {
+  }
+  Key* key = nullptr;
+  CornerLocation location;
+  size_t index_row;
+  size_t index_column;
+
+  bool isSame(size_t index_row, size_t index_column) {
+    return index_row == this->index_row && index_column == this->index_column;
+  }
+};
+
 
 struct KeyGrid {
   explicit KeyGrid(std::vector<std::vector<Key*>> data) : data(std::move(data)) {
@@ -151,6 +183,122 @@ struct KeyGrid {
       return nullptr;
     }
     return r[column];
+  }
+
+  Key* get_key_located_diagonal_top_right(int row, int column) {
+    return get_key(row -1, column + 1);
+  }
+
+  Key* get_key_located_diagonal_top_left(int row, int column) {
+    return get_key(row - 1, column - 1);
+  }
+
+  Key* get_key_located_diagonal_bottom_left(int row, int column) {
+    return get_key(row + 1, column - 1);
+  }
+  
+  Key* get_key_located_diagonal_bottom_right(int row, int column) {
+    return get_key(row + 1, column + 1);
+  }
+
+  Key* get_key_located_up(int row, int column, int offset = 1) {
+    return get_key(row + (-1 * offset), column);
+  }
+
+  Key* get_key_located_down(int row, int column, int offset = 1) {
+    return get_key(row + offset, column);
+  }
+ 
+  Key* get_key_located_left(int row, int column, int offset = 1) {
+    return get_key(row, column + (-1 * offset));
+  }
+
+  Key* get_key_located_right(int row, int column, int offset = 1) {
+    return get_key(row, column + offset);
+  }
+
+  // returns keys at the cornes going clockwise starting at top left. Will have size 4
+  std::vector<GridCorner> get_key_corners() {
+    std::vector<GridCorner> result;
+
+    auto columnLastIndex = num_columns() - 1;
+    auto rowLastIndex = num_rows() - 1;
+
+    // top row = 0
+    size_t key_top_left_row = 0, key_top_right_row = key_top_left_row;
+    // left column = 0
+    size_t key_top_left_column = 0, key_bottom_left_column = key_top_left_column;
+    // bottom row = rowLastIndex
+    size_t key_bottom_left_row = rowLastIndex, key_bottom_right_row = key_bottom_left_row;
+    // right column = columnLastIndex
+    size_t key_top_right_column = columnLastIndex, key_bottom_right_column = key_top_right_column;
+
+    auto key_top_left_corner = get_key(key_top_left_row, key_top_left_column);
+    auto key_bottom_left_corner = get_key(key_bottom_left_row, key_bottom_left_column);
+    auto key_top_right_corner = get_key(key_top_right_row, key_top_right_column);
+    // In a Dactly this key is alway null on the left half of a keyboard. This is the key next to
+    // the thumb cluster.
+    auto key_bottom_right_corner =
+        get_key(key_bottom_right_row, key_bottom_right_column);
+
+    result.push_back( GridCorner( key_top_left_corner, CornerLocation::TOP_LEFT, key_top_left_row, key_top_left_column)); 
+    result.push_back( GridCorner( key_top_right_corner, CornerLocation::TOP_RIGHT, key_top_right_row, key_top_right_column)); 
+    result.push_back( GridCorner( key_bottom_right_corner, CornerLocation::BOTTOM_RIGHT, key_bottom_right_row, key_bottom_right_column)); 
+    result.push_back( GridCorner( key_bottom_left_corner, CornerLocation::BOTTOM_LEFT, key_bottom_left_row, key_bottom_left_column)); 
+
+    return result;  
+  }
+
+  Key* get_key_located_diagonal_top_right(GridCorner corner) {
+    return get_key_located_diagonal_top_right(corner.index_row, corner.index_column);
+  }
+
+  Key* get_key_located_diagonal_top_left(GridCorner corner) {
+    return get_key_located_diagonal_top_left(corner.index_row, corner.index_column);
+  }
+
+  Key* get_key_located_diagonal_bottom_left(GridCorner corner) {
+    return get_key_located_diagonal_bottom_left(corner.index_row, corner.index_column);
+  }
+
+  Key* get_key_located_diagonal_bottom_right(GridCorner corner) {
+    return get_key_located_diagonal_bottom_right(corner.index_row, corner.index_column);
+  }
+
+  Key* get_key_located_up(GridCorner corner, int offset = 1) {
+    return get_key_located_up(corner.index_row, corner.index_column, offset);
+  }
+
+  Key* get_key_located_down(GridCorner corner, int offset = 1) {
+    return get_key_located_down(corner.index_row, corner.index_column, offset);
+  }
+
+  Key* get_key_located_left(GridCorner corner, int offset = 1) {
+    return get_key_located_left(corner.index_row, corner.index_column, offset);
+  }
+
+  Key* get_key_located_right(GridCorner corner, int offset = 1) {
+    return get_key_located_right(corner.index_row, corner.index_column, offset);
+  }
+
+  GridCorner get_key_corner_top_left() {
+    auto corners = get_key_corners();
+    return corners[0];
+  }
+
+  GridCorner get_key_corner_top_right() {
+    auto corners = get_key_corners();
+    return corners[1];
+  }
+
+  GridCorner get_key_corner_bottom_right() {
+    auto corners = get_key_corners();
+    return corners[2];
+  }
+
+  GridCorner get_key_corner_bottom_left() {
+    auto corners = get_key_corners();
+    return corners[3];
   }
 
   std::vector<Key*> keys() {

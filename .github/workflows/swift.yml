@@ -1,0 +1,58 @@
+name: Swift
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: Tests and C++ parity (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Package.swift needs Swift 6.4: ubuntu-24.04 comes with it, and on macOS it ships with Xcode 27.
+        include:
+          - os: ubuntu-24.04
+            cxx: g++
+          - os: xcode-27
+            cxx: clang++
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain versions
+        run: |
+          swift --version
+          ${{ matrix.cxx }} --version
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test --skip-build --parallel
+
+      # Builds the C++ program for every variant and compares its files with the Swift output,
+      # then checks the golden manifests and fixtures the tests use.
+      - name: Parity with the C++ program
+        run: scripts/parity.sh
+        env:
+          CXX: ${{ matrix.cxx }}
+          WORK_DIR: ${{ runner.temp }}/parity
+
+      - name: Upload parity diffs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: parity-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/parity/**/*.txt
+            ${{ runner.temp }}/parity/**/*.sha256
+          if-no-files-found: ignore

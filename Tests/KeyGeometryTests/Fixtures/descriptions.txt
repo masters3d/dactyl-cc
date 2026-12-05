@@ -1,0 +1,18 @@
+Start of Key: top_left
+Transforms:
+x:0.000, y:3.125, z:0.000, rx:-8.000, ry:0.000, rz:0.000 
+x:12.500, y:-7.250, z:30.000, rx:10.000, ry:-5.000, rz:15.000 
+Parent Transforms:
+x:1.500, y:-2.250, z:4.000, rx:0.000, ry:0.000, rz:0.000 
+x:0.000, y:0.000, z:0.000, rx:0.000, ry:0.000, rz:12.500 
+End of Key: top_left
+Start of Key: bottom_right
+Transforms:
+x:19.000, y:0.500, z:0.000, rx:-8.000, ry:0.000, rz:0.000 
+x:12.500, y:-7.250, z:30.000, rx:10.000, ry:-5.000, rz:15.000 
+Parent: bottom_left
+End of Key: bottom_right
+Start of Key: empty
+Transforms:
+Parent Transforms:
+End of Key: empty

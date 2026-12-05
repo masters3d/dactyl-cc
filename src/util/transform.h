@@ -1,6 +1,6 @@
 #pragma once
 
-#include <glm/glm.hpp>
+#include "../glm/glm.hpp"
 #include <vector>
 
 #include "scad.h"
@@ -44,6 +44,12 @@ struct Transform {
     t.ry = ry;
     t.rz = rz;
     return t;
+  }
+
+  // Print out all the transforms info
+  void description() {
+    printf("x:%.3f, y:%.3f, z:%.3f, ", x, y, z);
+    printf("rx:%.3f, ry:%.3f, rz:%.3f \n", rx, ry, rz);
   }
 
   glm::vec3 translation() const {
@@ -97,6 +103,9 @@ struct Transform {
 // place, the transform you add needs to be applied first and you must use a "front" method.
 class TransformList {
  public:
+
+  TransformList() {
+  }
   Shape Apply(const Shape& shape) const;
   glm::vec3 Apply(const glm::vec3& p) const;
 
@@ -180,8 +189,24 @@ class TransformList {
     return *this;
   }
 
+  void description() const {
+      for (auto i : transforms_) {
+      i.description();
+    }
+  }
+
+  TransformList* clone() const {
+    TransformList* p = new TransformList(transforms_);
+    return p;
+  }
+
  private:
   std::vector<Transform> transforms_;
+
+  TransformList(std::vector<Transform> transforms_incoming) {
+    std::vector<Transform> copy_incoming(transforms_incoming);
+    this->transforms_ = copy_incoming;
+  }
 };
 
 }  // namespace scad
