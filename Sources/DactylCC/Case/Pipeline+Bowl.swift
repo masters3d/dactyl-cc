@@ -3,9 +3,8 @@ import ScadKit
 
 extension DactylPipeline {
     /// Connects every bowl key to its left, top and top-left neighbors.
-    func connectBowlKeysInternalStructure(_ data: KeyData) -> Shape {
+    func connectBowlKeysInternalStructure(_ grid: KeyGrid) -> Shape {
         var shapes: [Shape] = []
-        let grid = data.grid
         for r in 0..<grid.numRows {
             for c in 0..<grid.numColumns {
                 guard let key = grid.key(row: r, column: c) else {
@@ -37,9 +36,8 @@ extension DactylPipeline {
     }
 
     /// Fills the gap left by an empty corner slot with a triangle fan between its neighbors.
-    func connectBowlCornerKeys(_ data: KeyData, _ corner: GridCorner) -> Shape {
+    func connectBowlCornerKeys(_ grid: KeyGrid, _ corner: GridCorner) -> Shape {
         var shapes: [Shape] = []
-        let grid = data.grid
         let row = corner.row
         let column = corner.column
 
@@ -89,12 +87,11 @@ extension DactylPipeline {
     }
 
     /// Fills the empty corners and the gaps between the padded keys of the top and bottom rows.
-    func connectBowlKeysGridToWall(_ data: KeyData) -> Shape {
+    func connectBowlKeysGridToWall(_ grid: KeyGrid) -> Shape {
         var shapes: [Shape] = []
-        let grid = data.grid
 
         for corner in grid.corners {
-            shapes.append(connectBowlCornerKeys(data, corner))
+            shapes.append(connectBowlCornerKeys(grid, corner))
         }
 
         // Top row.

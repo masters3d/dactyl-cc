@@ -11,6 +11,7 @@ final class DactylGeneratorTests: XCTestCase {
             DactylOptions(createIntermediateArtifacts: false),
             DactylOptions(writeTestKeys: true),
             DactylOptions(writeTestKeys: true, createIntermediateArtifacts: false),
+            DactylOptions(thumbCluster: ThumbClusterLayout.preset(named: "five-keys")!),
         ]
         for options in optionSets {
             let names = DactylGenerator(options: options).generate().artifacts.map(\.name)

@@ -1,23 +1,19 @@
 import KeyGeometry
 import ScadKit
 
-/// One generator run (the C++ `main()` plus the globals it shares with its helper functions).
+/// One generator run: builds the case around the keys of a `KeyboardModel` (the C++ `main()`).
 ///
 /// The steps live in extensions: `Pipeline+Bowl.swift`, `Pipeline+ThumbCluster.swift` and
-/// `Pipeline+Walls.swift`.
+/// `Pipeline+Walls.swift`. The walls come from `CaseOutline`.
 final class DactylPipeline {
+    /// The box cut out above the thumb plate, centered on the top left corner of the first thumb
+    /// key, so the bowl doesn't stick up into it: this wide and deep, and this high above the corner.
+    static let thumbClearanceWidth: Double = 70
+    static let thumbClearanceHeight: Double = 6
+
     let options: DactylOptions
     let log: (String) -> Void
     let emit: (Artifact) -> Void
-
-    /// Where the screw inserts for the bottom plate go (C++ `plate_screw_locations`).
-    var plateScrewLocations: [WallPoint] = []
-
-    // Wall point ids where the bowl wall hands over to the thumb cluster wall and back.
-    var connectPoint1SourceBowl = "NOT_SET"
-    var connectPoint1DestinationThumb = "NOT_SET"
-    var connectPoint2SourceThumb = "NOT_SET"
-    var connectPoint2DestinationBowl = "NOT_SET"
 
     init(options: DactylOptions, log: @escaping (String) -> Void, emit: @escaping (Artifact) -> Void) {
         self.options = options
@@ -39,44 +35,24 @@ final class DactylPipeline {
     func run() {
         log("generating..\n")
 
-        // RotateY(15) gives the bowl anchor key zero rotation, but the thumb cluster gains the angle.
-        // Depending on the y rotation the starting height may need adjusting.
-        let adjustHeightForOrigin: Double = 3
-        let keyOrigin = TransformList().translate(-20, -40, Float(3 + adjustHeightForOrigin))
-
+        let layout = options.layout
         // All of the logic to position the keys. Everything below is cosmetic, building the case.
-        let data = KeyData(keyOrigin: keyOrigin, log: log)
+        let grid = BowlBuilder.placeKeys(layout.bowl, origin: layout.originTransforms, log: log)
 
         if options.writeTestKeys {
-            writeTestKeys(data)
+            writeTestKeys(grid, layout.bowl)
             return
         }
 
+        // Pads the bowl and places the thumb keys. All changes to the keys need to be done before
+        // the next steps.
+        let model = KeyboardModel(layout: layout, grid: grid)
+        let thumbCluster = model.thumbCluster
+
         var shapes: [Shape] = []
 
-        // Padding around the bowl.
-        let defaultPadding: Double = 4
-        for key in data.grid.column(0) {
-            key?.extraWidthLeft = defaultPadding
-        }
-        for key in data.grid.column(data.grid.numColumns - 1) {
-            key?.extraWidthRight = defaultPadding
-        }
-        for key in data.grid.row(0) {
-            key?.extraWidthTop = defaultPadding + 1
-        }
-        for key in data.grid.row(data.grid.numRows - 1) {
-            key?.extraWidthBottom = defaultPadding + 1
-        }
-        // No extra padding on the key left of the (empty) bottom right corner.
-        if let key = data.grid.keyLeft(data.grid.cornerBottomRight) {
-            key.extraWidthBottom = 0
-        }
-
-        // All changes to `data` need to be done before the next steps.
-
         // The switch drop ins, which take the padding into account.
-        for key in data.bowlKeys {
+        for key in grid.keys {
             shapes.append(key.switchShape())
             if options.addCaps {
                 shapes.append(key.capShape().color("red"))
@@ -84,36 +60,39 @@ final class DactylPipeline {
         }
         writeIntermediate(unionAll(shapes), ArtifactName.bowlKeysOnly)
 
-        shapes.append(connectBowlKeysInternalStructure(data))
+        shapes.append(connectBowlKeysInternalStructure(grid))
         writeIntermediate(unionAll(shapes), ArtifactName.bowlKeysAndGrid)
 
-        shapes.append(connectBowlKeysGridToWall(data))
+        shapes.append(connectBowlKeysGridToWall(grid))
         writeIntermediate(unionAll(shapes), ArtifactName.bowlAndPadding)
 
-        shapes.append(connectThumbCluster(data))
+        shapes.append(connectThumbCluster(thumbCluster))
         writeIntermediate(unionAll(shapes), ArtifactName.thumbCluster)
 
         // A subtraction only for previewing the thumb cluster.
         writeIntermediate(
             unionAll(shapes).subtract(
-                data.key_thumb_0_0.topLeft().apply(cube(50, 50, 6).translateZ(3)).color("green")
+                thumbCluster.clearanceOrigin.apply(cube(50, 50, 6).translateZ(3)).color("green")
             ),
             ArtifactName.thumbPreview
         )
 
-        shapes.append(connectBowlKeysAndThumbClusterWallPosts(data))
+        let outline = model.outline
+        shapes.append(unionAll([connectCreateWalls(outline.wallPoints)]))
         writeIntermediate(unionAll(shapes), ArtifactName.bowlAndWalls)
 
-        addScrewInserts(to: &shapes)
+        addScrewInserts(at: outline.screws, to: &shapes)
         writeIntermediate(unionAll(shapes), ArtifactName.keebAndPlateScrews)
 
         var negativeShapes: [Shape] = []
         // Cut off the parts sticking up into the thumb plate.
-        negativeShapes.append(data.key_thumb_0_0.topLeft().apply(cube(70, 70, 6).translateZ(3)).color("red"))
+        let clearance = cube(Self.thumbClearanceWidth, Self.thumbClearanceWidth, Self.thumbClearanceHeight)
+            .translateZ(Self.thumbClearanceHeight / 2)
+        negativeShapes.append(thumbCluster.clearanceOrigin.apply(clearance).color("red"))
 
         // Cut out a hole for the holder.
         let holderHole = cube(29.0, 20.0, 12.5).translateZ(Double(12 / 2))
-        guard let holderKey = data.grid.keyLeft(data.grid.cornerTopRight) else {
+        guard let holderKey = grid.keyLeft(grid.cornerTopRight) else {
             preconditionFailure("The holder is placed relative to the key left of the top right corner")
         }
         var holderLocation = holderKey.topLeft().apply(Vec3.zero)
@@ -128,7 +107,7 @@ final class DactylPipeline {
 
         // Bottom plate.
         var bottomPlateShapes = [result]
-        let allKeys = data.allKeys
+        let allKeys = model.allKeys
         for key in allKeys {
             log(key.descriptionText)
         }
@@ -142,10 +121,15 @@ final class DactylPipeline {
         log("done generating\n")
     }
 
-    /// A few keys with taller switches, for checking switch and cap geometry.
-    private func writeTestKeys(_ data: KeyData) {
+    /// A few keys with taller switches, for checking switch and cap geometry: the top two keys of the
+    /// anchor column, the top keys of the two columns to its right and the anchor's home row key.
+    private func writeTestKeys(_ grid: KeyGrid, _ bowl: BowlLayout) {
+        guard let anchor = bowl.anchorIndex else {
+            preconditionFailure("the bowl layout has problems: \(bowl.problems)")
+        }
+        let slots = [(0, anchor), (1, anchor), (0, anchor + 1), (0, anchor + 2), (bowl.homeRow, anchor)]
         var testShapes: [Shape] = []
-        for key in [data.key_0_3, data.key_1_3, data.key_0_4, data.key_0_5, data.key_2_3] {
+        for key in slots.compactMap({ grid.key(row: $0.0, column: $0.1) }) {
             key.addSideNub = false
             key.extraZ = 4
             testShapes.append(key.switchShape())
@@ -156,12 +140,12 @@ final class DactylPipeline {
         write(unionAll(testShapes), ArtifactName.testKeys)
     }
 
-    private func addScrewInserts(to shapes: inout [Shape]) {
+    private func addScrewInserts(at screws: [WallPoint], to shapes: inout [Shape]) {
         let screwHeight: Double = 5
         let screwRadius = 4.4 / 2.0
         // Holes for the screws are not subtracted yet; the C++ code builds and ignores them too.
         let screwInsert = cylinder(screwHeight, screwRadius + 1.65, fn: 30).translateZ(screwHeight / 2)
-        for wallPoint in plateScrewLocations {
+        for wallPoint in screws {
             var location = wallPoint.transforms.apply(Vec3.zero)
             location.z = 0
             shapes.append(screwInsert.translate(location))
