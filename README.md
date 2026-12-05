@@ -36,8 +36,9 @@ make_things.sh
 ## Swift version
 
 `Sources/` and `Tests/` hold a Swift port of the generator. It writes the same `.scad` files as the
-C++ program, byte for byte, and prints the same log. It needs Swift 5.9 or newer on macOS or Linux
-and has no dependencies, not even Foundation.
+C++ program, byte for byte, and prints the same log. It needs Swift 6.4 or newer on Linux
+(see https://www.swift.org/install/) or Xcode 27 on macOS, and has no dependencies, not even
+Foundation.
 
 ```
 swift run -c release dactyl -o out                  # the files the C++ program writes
@@ -86,7 +87,7 @@ The package is split into layers, so the geometry can be used without the comman
 `scripts/parity.sh` builds the C++ program for each combination of flags in its `variants` list,
 runs it and the Swift tool, and compares their output byte for byte. It also rebuilds the fixtures
 and the manifests and checks that the committed copies are current. `.github/workflows/swift.yml`
-runs the tests and this script on Linux and macOS.
+runs the tests and this script with Swift 6.4 on Linux and macOS.
 
 ### Making changes
 

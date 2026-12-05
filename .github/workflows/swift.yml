@@ -18,10 +18,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Package.swift needs Swift 6.4: ubuntu-24.04 comes with it, and on macOS it ships with Xcode 27.
         include:
           - os: ubuntu-24.04
             cxx: g++
-          - os: macos-15
+          - os: xcode-27
             cxx: clang++
     runs-on: ${{ matrix.os }}
     steps:
@@ -55,14 +56,3 @@ jobs:
             ${{ runner.temp }}/parity/**/*.txt
             ${{ runner.temp }}/parity/**/*.sha256
           if-no-files-found: ignore
-
-  minimum-swift:
-    name: Swift 5.9 (swift-tools-version)
-    runs-on: ubuntu-24.04
-    container: swift:5.9-jammy
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build
-        run: swift build --build-tests
-      - name: Test
-        run: swift test --skip-build --parallel
