@@ -27,6 +27,19 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(result.error, "error: unknown option '--bogus'\nRun 'dactyl help' for usage.\n")
     }
 
+    func testCheckAndLayouts() {
+        let checked = runDactyl("check", "--bowl", "level-pinky", "--thumb-cluster", "five-keys")
+        XCTAssertEqual(checked.exitCode, DactylCLI.ExitCode.success)
+        XCTAssertEqual(checked.output, "ok: the layout makes a case without problems\n")
+        XCTAssertEqual(checked.error, "")
+
+        let listed = runDactyl("layouts")
+        XCTAssertEqual(listed.exitCode, DactylCLI.ExitCode.success)
+        for name in BowlLayout.presets.map(\.name) + ThumbClusterLayout.presets.map(\.name) {
+            XCTAssertTrue(listed.output.contains("\n  \(name) "), name)
+        }
+    }
+
     func testGenerateWritesTheCppFilesAndVerifyChecksThem() throws {
         let directory = try TemporaryDirectory()
         let scadFile = ArtifactName.testKeys + ".scad"

@@ -17,10 +17,13 @@ public enum DactylCLI {
                dactyl verify <reference-dir> [options]
                dactyl digest [options] [--check <manifest>]
                dactyl list [options]
+               dactyl check [options]
+               dactyl layouts
                dactyl help
 
-        Generates the dactyl-cc keyboard case as OpenSCAD files, byte for byte the same as
-        the C++ dactyl-cc program built with the same flags.
+        Generates the dactyl-cc keyboard case as OpenSCAD files. With the classic bowl and
+        the dactyl or manuform thumb cluster, the files are byte for byte the same as the
+        C++ dactyl-cc program built with the same flags.
 
         COMMANDS:
           generate             Write the .scad files and print the generator log (default).
@@ -29,11 +32,17 @@ public enum DactylCLI {
           digest               Print the SHA-256 of every file and of the log (stdout.txt),
                                like 'LC_ALL=C sha256sum *'.
           list                 Print the names of the files that would be written.
+          check                Look for problems with the case the layout makes: walls that
+                               cross, keys outside the walls or on top of each other, and
+                               switches that don't fit. generate warns about them too.
+          layouts              Print the bowls and thumb clusters to choose from.
           help                 Show this help.
 
         OPTIONS:
-          --thumb-cluster <style>
-                               dactyl (default) or manuform.
+          --bowl <name>        The keys under the fingers (default: classic).
+          --thumb-cluster <name>
+                               The thumb keys (default: dactyl). manuform is the other C++
+                               thumb cluster; see 'dactyl layouts' for the rest.
           --caps               Add the key caps to the models (C++ kAddCaps).
           --test-keys          Only write validate_00_test_keys.scad (C++ kWriteTestKeys).
           --no-intermediate    Skip the validate_* files (C++ kCreateIntermediateArtifacts).
@@ -73,6 +82,20 @@ public enum DactylCLI {
                 output(name + ".scad\n")
             }
             return ExitCode.success
+        case .check:
+            let problems = invocation.options.layout.geometryProblems()
+            for problem in problems {
+                output("problem: \(problem)\n")
+            }
+            if problems.isEmpty {
+                output("ok: the layout makes a case without problems\n")
+                return ExitCode.success
+            }
+            output("\(problems.count) problem\(problems.count == 1 ? "" : "s")\n")
+            return ExitCode.failure
+        case .layouts:
+            output(layouts)
+            return ExitCode.success
         case .generate:
             return generate(invocation, output: output, error: error)
         case .verify:
@@ -90,6 +113,9 @@ public enum DactylCLI {
         } catch let failure {
             error("error: \(failure)\n")
             return ExitCode.failure
+        }
+        for problem in invocation.options.layout.geometryProblems() {
+            error("warning: \(problem)\n")
         }
 
         var firstFailure: Error?
@@ -205,6 +231,19 @@ public enum DactylCLI {
         }
         output("\(problems.count) problem\(problems.count == 1 ? "" : "s") checking \(manifestPath)\n")
         return ExitCode.failure
+    }
+
+    /// The bowl and thumb cluster presets, with what they are.
+    public static var layouts: String {
+        func section(_ title: String, _ presets: [(name: String, summary: String)]) -> String {
+            let width = presets.map(\.name.count).max() ?? 0
+            return presets.reduce(title + "\n") { text, preset in
+                text + "  " + preset.name + String(repeating: " ", count: width - preset.name.count + 3)
+                    + preset.summary + "\n"
+            }
+        }
+        return section("BOWLS (--bowl):", BowlLayout.presets.map { ($0.name, $0.summary) }) + "\n"
+            + section("THUMB CLUSTERS (--thumb-cluster):", ThumbClusterLayout.presets.map { ($0.name, $0.summary) })
     }
 
     private static func excerpt(_ line: String?) -> String {

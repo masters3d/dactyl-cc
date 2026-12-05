@@ -1,135 +1,26 @@
 import KeyGeometry
-import ScadKit
 
-extension DactylPipeline {
-    /// Builds the walls around the bowl and the thumb cluster, joined into a single outline.
-    func connectBowlKeysAndThumbClusterWallPosts(_ data: KeyData) -> Shape {
-        var shapes: [Shape] = []
+/// The walls around the bowl, and where they hand over to the thumb cluster.
+struct BowlOutline {
+    /// Clockwise from the top left: top row left to right, right column top to bottom, bottom row
+    /// right to left and left column bottom to top.
+    var wallPoints: [WallPoint]
+    /// Where the bottom plate screws go: the top right, bottom left and top left corners.
+    var screws: [WallPoint]
+    /// The wall point where the walls leave the bowl for the thumb cluster: the top right corner of
+    /// the key above the empty bottom right corner.
+    var exitID: String
+    /// The wall point where the walls come back from the thumb cluster: the bottom left corner of
+    /// the key two keys left of the empty bottom right corner.
+    var reentryID: String
 
-        let wallPointsForBowl = createWallPointsForBowlKeys(data)
-        let wallPointsForThumbCluster = createWallPointsForThumbCluster(data)
-
-        var combinedWallPoints: [WallPoint] = []
-
-        // The first part of the bowl, up to where the thumb cluster starts.
-        for each in wallPointsForBowl {
-            combinedWallPoints.append(each)
-            if each.uniqueID == connectPoint1SourceBowl {
-                break
-            }
-        }
-
-        // The thumb cluster.
-        var isIncludedThumbCluster = false
-        for each in wallPointsForThumbCluster {
-            if each.uniqueID == connectPoint1DestinationThumb {
-                isIncludedThumbCluster = true
-                plateScrewLocations.append(each)
-            }
-            if isIncludedThumbCluster {
-                combinedWallPoints.append(each)
-            }
-            if each.uniqueID == connectPoint2SourceThumb {
-                isIncludedThumbCluster = false
-            }
-        }
-
-        // The rest of the bowl.
-        var isIncludedBowl = false
-        for each in wallPointsForBowl {
-            if each.uniqueID == connectPoint2DestinationBowl {
-                isIncludedBowl = true
-                // The C++ code passes the extra width and distance swapped; only the transforms
-                // matter for a screw location.
-                plateScrewLocations.append(
-                    WallPoint(
-                        each.transforms.translateX(-3).translateY(-2),
-                        each.outDirection,
-                        extraDistance: each.extraWidth,
-                        extraWidth: each.extraDistance,
-                        uniqueID: connectPoint1DestinationThumb
-                    )
-                )
-            }
-            if isIncludedBowl {
-                combinedWallPoints.append(each)
-            }
-        }
-
-        shapes.append(connectCreateWalls(combinedWallPoints))
-
-        return unionAll(shapes)
-    }
-
-    /// Hulls a wall segment between every pair of consecutive wall points (wrapping around).
-    func connectCreateWalls(_ wallPoints: [WallPoint]) -> Shape {
-        var shapes: [Shape] = []
-
-        // Much faster and easier to visualize: only adds the posts where the walls connect.
-        let isOnlyPostEnabled = false
-
-        var wallSlices: [[Shape]] = []
-        for point in wallPoints {
-            let s1 = point.transforms.apply(postConnector())
-
-            let distance = Float(4.8 + Double(point.extraDistance))
-            let outward: TransformList
-            switch point.outDirection {
-            case .up:
-                outward = TransformList().translate(0, distance, 0).rotateX(-20)
-            case .down:
-                outward = TransformList().translate(0, -1 * distance, 0).rotateX(20)
-            case .left:
-                outward = TransformList().translate(-1 * distance, 0, 0).rotateY(-20)
-            case .right:
-                outward = TransformList().translate(distance, 0, 0).rotateY(20)
-            }
-            let t = point.transforms.appendingFront(outward)
-
-            // Make sure the section extruded to the bottom is thick enough. With certain angles the
-            // projection is very small if just the post connector is used, so compute an explicit
-            // shape.
-            let postOffset = Vec3(0, 0, -4)
-            let p = point.transforms.apply(postOffset)
-            let p2 = t.apply(postOffset)
-
-            var outVector = p2 - p
-            outVector.z = 0
-            let inVector = -1 * GLM.normalize(outVector)
-
-            let width = Float(3.3 + Double(point.extraWidth))
-            let s2 = hull(cube(0.1).translate(p2), cube(0.1).translate(p2 + width * inVector))
-
-            wallSlices.append([
-                hull(s1, s2),
-                hull(s2, s2.projection().linearExtrude(height: 0.1).translateZ(0.05)),
-            ])
-        }
-
-        for i in wallSlices.indices {
-            let slice = wallSlices[i]
-            let nextSlice = wallSlices[(i + 1) % wallSlices.count]
-            for j in slice.indices {
-                if isOnlyPostEnabled {
-                    shapes.append(slice[j])
-                } else {
-                    shapes.append(hull(slice[j], nextSlice[j]))
-                }
-            }
-        }
-        return unionAll(shapes)
-    }
-
-    /// The outline of the bowl, clockwise from the top left: top row left to right, right column
-    /// top to bottom, bottom row right to left and left column bottom to top. Also records screw
-    /// locations at the corners and the ids where the thumb cluster wall connects.
-    func createWallPointsForBowlKeys(_ data: KeyData) -> [WallPoint] {
+    /// The C++ `CreateWallPointsForBowlKeys`.
+    init(grid: KeyGrid) {
         let directionTopRowIsUp = WallPoint.Direction.up
         let directionBottomRowIsDown = WallPoint.Direction.down
         let directionLeftColumnIsLeft = WallPoint.Direction.left
         let directionRightColumnIsRight = WallPoint.Direction.right
 
-        let grid = data.grid
         let corners = grid.corners
 
         // Clockwise.
@@ -151,10 +42,11 @@ extension DactylPipeline {
         let suffixMiddleRight = "_middle_right"
 
         // Connection points for the thumb cluster.
-        connectPoint1SourceBowl = grid.keyUp(cornerBottomRight)!.name + suffixTopRight
-        connectPoint2DestinationBowl = grid.keyLeft(cornerBottomRight, offset: 2)!.name + suffixBottomLeft
+        let exitID = grid.keyUp(cornerBottomRight)!.name + suffixTopRight
+        let reentryID = grid.keyLeft(cornerBottomRight, offset: 2)!.name + suffixBottomLeft
 
         var wallPoints: [WallPoint] = []
+        var screws: [WallPoint] = []
 
         // Top row, left to right.
         for key in grid.row(0) {
@@ -184,7 +76,7 @@ extension DactylPipeline {
             wallPoints.append(cornerTopRightWallPoint)
             wallPoints.append(WallPoint(currentKey.topRight(), directionRightColumnIsRight, extraWidth: 0.5))
 
-            plateScrewLocations.append(cornerTopRightWallPoint)
+            screws.append(cornerTopRightWallPoint)
         }
 
         // Right column, top to bottom.
@@ -201,7 +93,7 @@ extension DactylPipeline {
                     )
                 }
 
-                if wallPointIDBottomRight == connectPoint1SourceBowl {
+                if wallPointIDBottomRight == exitID {
                     wallPoints.append(
                         WallPoint(key.bottomRight(), directionRightColumnIsRight, uniqueID: wallPointIDBottomRight)
                     )
@@ -239,7 +131,7 @@ extension DactylPipeline {
                     )
                 }
 
-                if bottomLeftID == connectPoint2DestinationBowl {
+                if bottomLeftID == reentryID {
                     wallPoints.append(WallPoint(key.bottomLeft(), directionBottomRowIsDown, uniqueID: bottomLeftID))
                 }
             }
@@ -266,7 +158,7 @@ extension DactylPipeline {
 
             // Moved to the screw plate location.
             cornerBottomLeftWallPoint.transforms = cornerBottomLeftWallPoint.transforms.translateX(3)
-            plateScrewLocations.append(cornerBottomLeftWallPoint)
+            screws.append(cornerBottomLeftWallPoint)
         }
 
         // Left column, bottom to top.
@@ -301,9 +193,77 @@ extension DactylPipeline {
             wallPoints.append(WallPoint(currentKey.topLeft(), directionTopRowIsUp, extraWidth: 0.5))
 
             cornerTopLeftWallPoint.transforms = cornerTopLeftWallPoint.transforms.translateX(3)
-            plateScrewLocations.append(cornerTopLeftWallPoint)
+            screws.append(cornerTopLeftWallPoint)
         }
 
-        return wallPoints
+
+        self.wallPoints = wallPoints
+        self.screws = screws
+        self.exitID = exitID
+        self.reentryID = reentryID
+    }
+}
+
+/// The walls around the whole case: the bowl's, with the thumb cluster's in place of the bowl's
+/// bottom right corner.
+struct CaseOutline {
+    var wallPoints: [WallPoint]
+    /// Where the bottom plate screws go.
+    var screws: [WallPoint]
+
+    /// The C++ `ConnectBowlKeysAndThumbClusterWallPosts`.
+    init(bowl: BowlOutline, thumb: ThumbOutline) {
+        var wallPoints: [WallPoint] = []
+        var entryScrews: [WallPoint] = []
+        var reentryScrews: [WallPoint] = []
+
+        // The first part of the bowl, up to where the thumb cluster starts.
+        for each in bowl.wallPoints {
+            wallPoints.append(each)
+            if each.uniqueID == bowl.exitID {
+                break
+            }
+        }
+
+        // The thumb cluster.
+        var isIncludedThumbCluster = false
+        for each in thumb.wallPoints {
+            if each.uniqueID == thumb.entryID {
+                isIncludedThumbCluster = true
+                entryScrews.append(each)
+            }
+            if isIncludedThumbCluster {
+                wallPoints.append(each)
+            }
+            if each.uniqueID == thumb.exitID {
+                isIncludedThumbCluster = false
+            }
+        }
+
+        // The rest of the bowl.
+        var isIncludedBowl = false
+        for each in bowl.wallPoints {
+            if each.uniqueID == bowl.reentryID {
+                isIncludedBowl = true
+                // The C++ code passes the extra width and distance swapped; only the transforms
+                // matter for a screw location.
+                reentryScrews.append(
+                    WallPoint(
+                        each.transforms.translateX(-3).translateY(-2),
+                        each.outDirection,
+                        extraDistance: each.extraWidth,
+                        extraWidth: each.extraDistance,
+                        uniqueID: thumb.entryID
+                    )
+                )
+            }
+            if isIncludedBowl {
+                wallPoints.append(each)
+            }
+        }
+
+        self.wallPoints = wallPoints
+        // In the order the C++ code adds them.
+        screws = bowl.screws + thumb.screws + entryScrews + reentryScrews
     }
 }

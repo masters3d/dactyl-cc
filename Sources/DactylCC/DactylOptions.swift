@@ -1,29 +1,52 @@
-/// Build switches, mirroring the `constexpr` flags at the top of the C++ `dactyl.cc`.
+/// Build switches, mirroring the `constexpr` flags at the top of the C++ `dactyl.cc`, and the layout
+/// of the keys.
 public struct DactylOptions: Sendable, Equatable {
-    public enum ThumbCluster: String, Sendable, Equatable, CaseIterable {
-        /// The original dactyl thumb cluster (`isDefaultDactlyThumbCluster = true`).
-        case dactyl
-        /// A layout closer to the dactyl manuform (`isDefaultDactlyThumbCluster = false`).
-        case manuform
-    }
-
     /// Only write `validate_00_test_keys.scad` with a few keys (C++ `kWriteTestKeys`).
     public var writeTestKeys: Bool
     /// Add the key caps to the output for testing (C++ `kAddCaps`).
     public var addCaps: Bool
-    public var thumbCluster: ThumbCluster
+    /// Where the keys go. With the classic bowl and the `.dactyl` or `.manuform` thumb cluster, the
+    /// generator writes the same files as the C++ program.
+    public var layout: KeyboardLayout
     /// Write the `validate_*` files for every step of the way (C++ `kCreateIntermediateArtifacts`).
     public var createIntermediateArtifacts: Bool
 
     public init(
         writeTestKeys: Bool = false,
         addCaps: Bool = false,
-        thumbCluster: ThumbCluster = .dactyl,
+        bowl: BowlLayout = .classic,
+        thumbCluster: ThumbClusterLayout = .dactyl,
+        createIntermediateArtifacts: Bool = true
+    ) {
+        self.init(
+            layout: KeyboardLayout(bowl: bowl, thumbCluster: thumbCluster),
+            writeTestKeys: writeTestKeys,
+            addCaps: addCaps,
+            createIntermediateArtifacts: createIntermediateArtifacts
+        )
+    }
+
+    public init(
+        layout: KeyboardLayout,
+        writeTestKeys: Bool = false,
+        addCaps: Bool = false,
         createIntermediateArtifacts: Bool = true
     ) {
         self.writeTestKeys = writeTestKeys
         self.addCaps = addCaps
-        self.thumbCluster = thumbCluster
+        self.layout = layout
         self.createIntermediateArtifacts = createIntermediateArtifacts
+    }
+
+    public var bowl: BowlLayout {
+        get { layout.bowl }
+        set { layout.bowl = newValue }
+    }
+
+    /// The thumb cluster: `.dactyl` (the C++ `isDefaultDactlyThumbCluster = true`), `.manuform`, or
+    /// one of `ThumbClusterLayout.presets`.
+    public var thumbCluster: ThumbClusterLayout {
+        get { layout.thumbCluster }
+        set { layout.thumbCluster = newValue }
     }
 }
