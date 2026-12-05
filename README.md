@@ -33,6 +33,76 @@ cd build
 make_things.sh
 ```
 
+## Swift version
+
+`Sources/` and `Tests/` hold a Swift port of the generator. It writes the same `.scad` files as the
+C++ program, byte for byte, and prints the same log. It needs Swift 5.9 or newer on macOS or Linux
+and has no dependencies, not even Foundation.
+
+```
+swift run -c release dactyl -o out                  # the files the C++ program writes
+swift run -c release dactyl --thumb-cluster manuform --caps -o out
+swift run -c release dactyl help
+```
+
+| Command | What it does |
+| --- | --- |
+| `dactyl [generate] [options]` | Writes the `.scad` files to `-o <dir>` (default `.`) and prints the C++ program's log. |
+| `dactyl verify <dir> [options]` | Compares the generated files with the ones in `<dir>`, and the log with `<dir>/stdout.txt`. |
+| `dactyl digest [options] [--check <manifest>]` | Prints (or checks) the SHA-256 of every file, like `sha256sum *`. |
+| `dactyl list [options]` | Prints the names of the files that would be written. |
+
+The options match the `constexpr` flags at the top of `src/dactyl.cc`:
+* `--thumb-cluster dactyl|manuform` sets `isDefaultDactlyThumbCluster`.
+* `--caps` sets `kAddCaps`.
+* `--test-keys` sets `kWriteTestKeys`.
+* `--no-intermediate` turns off `kCreateIntermediateArtifacts`.
+
+`--only a,b` limits a command to some of the files.
+
+### Layout
+
+The package is split into layers, so the geometry can be used without the command line tool:
+
+* `ScadKit`: OpenSCAD shapes (`Shape`, `cube`, `hull`, `union`, ...) and a writer that formats them
+  exactly like `src/util/scad.cc`.
+* `KeyGeometry`: `Key`, transforms, connectors, and switch and cap models from `src/util`. It repeats
+  the glm float math operation by operation, so the numbers round the same way as in C++.
+* `DactylCC`: the keyboard itself, from `src/dactyl.cc` and `src/key_data.cc`.
+  * `KeyData.swift` places the keys.
+  * The `Pipeline*.swift` files build the bowl, the thumb cluster and the walls.
+  * `DactylGenerator(options:).generate()` returns the models and the log.
+* `DactylCLI` and `dactyl`: argument parsing and the commands above.
+
+### Tests and parity
+
+`swift test` runs these checks:
+* Unit tests for each module.
+* The key helpers against output of the C++ code, in `Tests/KeyGeometryTests/Fixtures` (written by
+  `scripts/fixtures.cc`).
+* Every generated file against SHA-256 manifests of the C++ output, in
+  `Tests/DactylCLITests/Golden`.
+
+`scripts/parity.sh` builds the C++ program for each combination of flags in its `variants` list,
+runs it and the Swift tool, and compares their output byte for byte. It also rebuilds the fixtures
+and the manifests and checks that the committed copies are current. `.github/workflows/swift.yml`
+runs the tests and this script on Linux and macOS.
+
+### Making changes
+
+* **New features in Swift only:** put each one behind a new `DactylOptions` property (plus a flag in
+  `Sources/DactylCLI/ArgumentParser.swift`) whose default keeps the current behavior. The parity
+  tests keep checking the defaults, so the C++ output stays reproducible.
+* **Design changes in both languages:**
+  1. Edit `src/` and the matching Swift code.
+  2. Run `scripts/parity.sh` until the outputs match.
+  3. Run `scripts/parity.sh --update-goldens` and commit the updated manifests and fixtures.
+* **New output files:** add a name to `ArtifactName`.
+* **New flag combinations to check:** add a line to `variants` in `scripts/parity.sh` and a matching
+  test to `GoldenManifestTests`.
+* **New key or connector helpers:** add the same case to `scripts/fixtures.cc` and
+  `CppFixtureTests`.
+
 The external holder cutout design is taken from https://github.com/cykedev/dactyl-cc and is designed to for loligagger's external holder.
 
 Loligagger's external holder files:
