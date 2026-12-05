@@ -13,6 +13,8 @@ constexpr bool kWriteTestKeys = false;
 // Add the caps into the stl for testing.
 constexpr bool kAddCaps = false;
 
+constexpr bool isDefaultDactlyThumbCluster = true;
+
 // print every step of the way to validate changes
 constexpr bool kCreateIntermediateArtifacts = true;
 
@@ -55,13 +57,11 @@ void AddShapes(std::vector<Shape>* shapes, std::vector<Shape> to_add) {
 
 Shape ConnectBowlKeysInternalStructure(KeyData& data);
 Shape ConnectBowlKeysGridToWall(KeyData& data);
-Shape ConnectBowlKeysAndThumbClusterWallPosts(KeyData& data,
-                                              bool isDefaultDactlyThumbCluster = true);
+Shape ConnectBowlKeysAndThumbClusterWallPosts(KeyData& data);
 Shape ConnectThumbCluster(KeyData& data);
 Shape ConnectCreateWalls(std::vector<WallPoint> wall_points);
 std::vector<WallPoint> CreateWallPointsForBowlKeys(KeyData& data);
-std::vector<WallPoint> CreateWallPointsForBowlThumbCluster(KeyData& data,
-                                                           bool isDefaultDactlyThumbCluster = true);
+std::vector<WallPoint> CreateWallPointsForBowlThumbCluster(KeyData& data);
 
 int main() {
   printf("generating..\n");
@@ -259,13 +259,13 @@ Shape ConnectThumbCluster(KeyData& data) {
 
   std::vector<Shape> shapes;
 
-  bool isDefaultDactlyThumbCluster = true;
-
   constexpr double kDefaultKeySpacing = 19;
-  constexpr double kDefaultKeyHalfSpacing = 9;
+  constexpr double kDefaultKeyHalfSpacing = 9.5;
 
   auto key_bowl_edge_up = data.grid.get_key_located_up(data.grid.get_key_corner_bottom_right());
   auto key_bowl_edge_left = data.grid.get_key_located_left(data.grid.get_key_corner_bottom_right());
+  auto key_bowl_edge_left_left = data.grid.get_key_located_left(data.grid.get_key_corner_bottom_right(), 2);
+
 
       // Depending on the rotation. Both x and y need to change to move the keys away from the keywell.
       // the actual distance will be greater since its the combine vector of the two directions. 
@@ -275,7 +275,7 @@ Shape ConnectThumbCluster(KeyData& data) {
       double anchor_thumb_y = -9.18 - adjust_thumb_distance;  // -9.18;
       double anchor_thumb_z =
           32.83;  // original (42.83) -10 since we are not adding this offset for the keycaps
-      double anchor_thumb_rotate_x = -21;
+      double anchor_thumb_rotate_x = isDefaultDactlyThumbCluster ? -21 : -33;
       double anchor_thumb_rotate_y = 12;
       double anchor_thumb_rotate_z = -4.5;
 
@@ -307,9 +307,9 @@ Shape ConnectThumbCluster(KeyData& data) {
       });
 
 
-      data.key_thumb_0_0.extra_width_bottom = 11;
+      data.key_thumb_0_0.extra_width_bottom = 12.5;
       data.key_thumb_0_0.extra_width_left = 1;  // original 3
-      data.key_thumb_0_1.extra_width_bottom = 11;
+      data.key_thumb_0_1.extra_width_bottom = 12.5;
       data.key_thumb_0_2.extra_width_bottom = 3;
       data.key_thumb_0_2.extra_width_top = 1;  // original 3
       data.key_thumb_0_2.extra_width_right = 3;
@@ -336,7 +336,7 @@ Shape ConnectThumbCluster(KeyData& data) {
     data.key_thumb_0_5.Configure([&](Key& k) {
       k.name = "key_thumb_0_5";
       k.SetParent(data.key_thumb_0_1);
-      k.SetPosition(0, 10 + kDefaultKeySpacing - 1, 0);
+      k.SetPosition(0, kDefaultKeyHalfSpacing + kDefaultKeySpacing, 0);
     });
 
   // Set all of the widths here. This must be done before calling any of GetTopLeft etc.
@@ -364,31 +364,43 @@ Shape ConnectThumbCluster(KeyData& data) {
                                 data.key_thumb_0_5.GetTopLeft(),
                             }));
 
-
-
   } else {
     // This cluster will mirror more or less the maniform.
 
-    // Middle side key.
-    data.key_thumb_0_3.Configure([&](Key& k) {
-      k.name = "key_thumb_0_3";
-      k.SetParent(data.key_thumb_0_1);
-      k.SetPosition(kDefaultKeyHalfSpacing + kDefaultKeySpacing, kDefaultKeyHalfSpacing, 0);
-    });
-
-    // Top side key;
-    data.key_thumb_0_4.Configure([&](Key& k) {
-      k.name = "key_thumb_0_4";
-      k.SetParent(data.key_thumb_0_1);
-      k.SetPosition(kDefaultKeyHalfSpacing, kDefaultKeySpacing, 0);
-    });
 
     // Top left key.
     data.key_thumb_0_5.Configure([&](Key& k) {
       k.name = "key_thumb_0_5";
-      k.SetParent(data.key_thumb_0_1);
-      k.SetPosition(-1 * kDefaultKeyHalfSpacing, 10 + kDefaultKeySpacing - 1, 0);
+      k.SetParent(data.key_thumb_0_0);
+      k.SetPosition(0, kDefaultKeySpacing + kDefaultKeyHalfSpacing, 0);
     });
+
+     // Top middle key;
+    data.key_thumb_0_4.Configure([&](Key& k) {
+      k.name = "key_thumb_0_4";
+      k.SetParent(data.key_thumb_0_5);
+      k.SetPosition(kDefaultKeySpacing, kDefaultKeyHalfSpacing * -1, 0);
+    });
+
+     // Top right key.
+    data.key_thumb_0_3.Configure([&](Key& k) {
+      k.name = "key_thumb_0_3";
+      k.SetParent(data.key_thumb_0_4);
+      k.SetPosition(kDefaultKeySpacing, kDefaultKeyHalfSpacing * -1, 0);
+    });
+
+
+    data.key_thumb_0_5.extra_width_bottom = 10;
+    data.key_thumb_0_5.extra_width_top = 4;
+    data.key_thumb_0_4.extra_width_top = 4;
+    data.key_thumb_0_3.extra_width_top = 4;
+    data.key_thumb_0_3.extra_width_right = 4;
+
+    shapes.push_back(Union(ConnectHorizontal(data.key_thumb_0_4, data.key_thumb_0_3),
+                           ConnectHorizontal(data.key_thumb_0_0, data.key_thumb_0_1),
+                           ConnectVertical(data.key_thumb_0_4, data.key_thumb_0_1)
+                           ));
+
   }
 
 
@@ -405,32 +417,24 @@ Shape ConnectThumbCluster(KeyData& data) {
       UnionAll(shapes).WriteToFile("validate_thumbcluster_01_only_keys.scad");
   }
 
-    if (isDefaultDactlyThumbCluster) {
-  
-    //
-      // Thumb plate
-      //
+   
+    shapes.push_back(TriFan(data.key_thumb_0_0.GetBottomLeft(),
+                            {
+                                key_bowl_edge_left_left->GetBottomLeft(),
+                                key_bowl_edge_left_left->GetBottomRight(),
+                                key_bowl_edge_left->GetBottomLeft(),
+                                key_bowl_edge_left->GetBottomRight(),
+                                data.key_thumb_0_0.GetTopLeft(),
+                            }));
 
-      shapes.push_back(TriFan(data.key_thumb_0_0.GetBottomLeft(),
-                              {
-                                  key_bowl_edge_left->GetBottomLeft(),
-                                  key_bowl_edge_left->GetBottomRight(),
-                                  data.key_thumb_0_0.GetTopLeft(),
-                              }));
-
-      shapes.push_back(TriFan(data.key_thumb_0_5.GetTopLeft(),
-                              {
-                                  key_bowl_edge_up->GetBottomRight(),
-                                  key_bowl_edge_left->GetBottomRight(),
-                                  data.key_thumb_0_0.GetTopLeft(),
-                              }));
-
-    } else {
+    shapes.push_back(TriFan(data.key_thumb_0_5.GetTopLeft(),
+                            {
+                                key_bowl_edge_up->GetTopRight(),
+                                key_bowl_edge_up->GetBottomRight(),
+                                key_bowl_edge_left->GetBottomRight(),
+                                data.key_thumb_0_0.GetTopLeft(),
+                            }));
     
-        // TODO: Add the thumb cluster to the bowl.
-    }
-
-
     // Printing Intermediate Steps
   if (kCreateIntermediateArtifacts) {
       UnionAll(shapes).WriteToFile("validate_thumbcluster_02_top_connectors.scad");
@@ -439,16 +443,13 @@ Shape ConnectThumbCluster(KeyData& data) {
   return UnionAll(shapes);
 }
 
-std::vector<WallPoint> CreateWallPointsForBowlThumbCluster(
-    KeyData& data, bool isDefaultDactlyThumbCluster) {
+std::vector<WallPoint> CreateWallPointsForBowlThumbCluster(KeyData& data) {
   // Start top left and go clockwise.
   // Top Row: Left to Right
   // Right Column: Top to Bottom
   // Bottom Row: Right to Left
   // Left Column: Bottom to Top
   std::vector<WallPoint> wall_points = {};
-
-  if (isDefaultDactlyThumbCluster) {
 
       std::string corner_key_top_left_point_top_left = data.key_thumb_0_5.name + "_top_left";
 
@@ -469,11 +470,17 @@ std::vector<WallPoint> CreateWallPointsForBowlThumbCluster(
 
       wall_points.push_back(thumb_top_right_corner);
 
+      if (!isDefaultDactlyThumbCluster) {
+        wall_points.push_back(
+          {data.key_thumb_0_3.GetTopRight(), Direction::UP, 0, .75, data.key_thumb_0_3.name});
+      }
+
       wall_points.push_back(
           {data.key_thumb_0_3.GetTopRight(), Direction::RIGHT, 0, .75, data.key_thumb_0_3.name});
 
       wall_points.push_back(
            {data.key_thumb_0_3.GetBottomRight(), Direction::RIGHT, 0, .75, data.key_thumb_0_3.name});
+
 
       thumb_top_right_corner.transforms.TranslateX(-4).TranslateY(-2);
       plate_screw_locations.push_back(thumb_top_right_corner);
@@ -490,6 +497,9 @@ std::vector<WallPoint> CreateWallPointsForBowlThumbCluster(
       bottom_right_corner.transforms.TranslateX(-3).TranslateY(3);
       plate_screw_locations.push_back(bottom_right_corner);
 
+      wall_points.push_back(
+          {data.key_thumb_0_1.GetMiddleBottom(), Direction::DOWN, 2, .75, data.key_thumb_0_1.name});
+
       wall_points.push_back({data.key_thumb_0_0.GetBottomLeft(),
                              Direction::UP,
                              0,
@@ -500,12 +510,6 @@ std::vector<WallPoint> CreateWallPointsForBowlThumbCluster(
 
       connect_point_1_destination_thumb = corner_key_top_left_point_top_left;
       connect_point_2_source_thumb = corner_key_bottom_left_point_bottom_left;
-
-  }
-  else
-  {
-      //TODO:
-  }
 
   return wall_points;
 }
@@ -739,14 +743,14 @@ Shape ConnectCreateWalls(std::vector<WallPoint> wall_points) {
   return UnionAll(shapes);
 }
 
-Shape ConnectBowlKeysAndThumbClusterWallPosts(KeyData& data, bool isDefaultDactlyThumbCluster) {
+Shape ConnectBowlKeysAndThumbClusterWallPosts(KeyData& data) {
 
    std::vector<Shape> shapes;
 
    std::vector<WallPoint> wall_points_for_bowl = CreateWallPointsForBowlKeys(data);
 
    std::vector<WallPoint> wall_points_for_thumb_cluster =
-       CreateWallPointsForBowlThumbCluster(data, isDefaultDactlyThumbCluster);
+       CreateWallPointsForBowlThumbCluster(data);
 
    std::vector<WallPoint> combined_wall_points;
 
@@ -826,10 +830,10 @@ std::vector<WallPoint> CreateWallPointsForBowlKeys(KeyData& data) {
 
   // Setting Up Connections Points for the thumb cluster
   connect_point_1_source_bowl = data.grid
-      .get_key_located_up(corner_bottom_right)->name + connect_point_subfix_bottom_right;
+      .get_key_located_up(corner_bottom_right)->name + connect_point_subfix_top_right;
 
   connect_point_2_destination_bowl =
-      data.grid.get_key_located_left(corner_bottom_right)
+      data.grid.get_key_located_left(corner_bottom_right, 2)
           ->name + connect_point_subfix_bottom_left;
 
   // Start top left and go clockwise.
@@ -974,7 +978,7 @@ std::vector<WallPoint> CreateWallPointsForBowlKeys(KeyData& data) {
     wall_points.push_back({currentKey->GetBottomLeft(), direction_left_column_is_left, 0, .5});
 
     // Adjusting to screw plate locations
-    corner_bottom_left_wall_point.transforms.TranslateX(1);
+    corner_bottom_left_wall_point.transforms.TranslateX(3);
     plate_screw_locations.push_back(corner_bottom_left_wall_point);
   }
 
@@ -1016,7 +1020,7 @@ std::vector<WallPoint> CreateWallPointsForBowlKeys(KeyData& data) {
     wall_points.push_back(corner_top_left_wall_point);
     wall_points.push_back({currentKey->GetTopLeft(), direction_top_row_is_up, 0, .5});
 
-    corner_top_left_wall_point.transforms.TranslateX(1);
+    corner_top_left_wall_point.transforms.TranslateX(3);
     plate_screw_locations.push_back(corner_top_left_wall_point);
   }
 
