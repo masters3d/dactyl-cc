@@ -11,6 +11,10 @@ public struct Invocation: Equatable, Sendable {
         case digest
         /// Print the names of the files a run writes.
         case list
+        /// Check the layout for a case that can't be built.
+        case check
+        /// Print the layout presets.
+        case layouts
         case help
     }
 
@@ -104,11 +108,18 @@ public struct Invocation: Equatable, Sendable {
             case "--no-intermediate":
                 try flag()
                 invocation.options.createIntermediateArtifacts = false
+            case "--bowl":
+                let name = try value()
+                guard let bowl = BowlLayout.preset(named: name) else {
+                    let names = BowlLayout.presets.map(\.name).joined(separator: ", ")
+                    throw UsageError("unknown bowl '\(name)', expected one of: \(names)")
+                }
+                invocation.options.bowl = bowl
             case "--thumb-cluster":
-                let style = try value()
-                guard let thumbCluster = DactylOptions.ThumbCluster(rawValue: style) else {
-                    let styles = DactylOptions.ThumbCluster.allCases.map(\.rawValue).joined(separator: ", ")
-                    throw UsageError("unknown thumb cluster '\(style)', expected one of: \(styles)")
+                let name = try value()
+                guard let thumbCluster = ThumbClusterLayout.preset(named: name) else {
+                    let names = ThumbClusterLayout.presets.map(\.name).joined(separator: ", ")
+                    throw UsageError("unknown thumb cluster '\(name)', expected one of: \(names)")
                 }
                 invocation.options.thumbCluster = thumbCluster
             case "-o", "--output":

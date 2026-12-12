@@ -20,10 +20,11 @@ final class ArgumentParserTests: XCTestCase {
 
     func testInlineValuesAndOnlyLists() throws {
         let invocation = try Invocation.parse([
-            "generate", "--thumb-cluster=manuform", "--output=out/models",
+            "generate", "--thumb-cluster=manuform", "--bowl=level-pinky", "--output=out/models",
             "--only=product_right.scad,validate_01_BowlKeysOnly", "--only", "product_left",
         ])
         XCTAssertEqual(invocation.options.thumbCluster, .manuform)
+        XCTAssertEqual(invocation.options.bowl, BowlLayout.preset(named: "level-pinky"))
         XCTAssertEqual(invocation.outputDirectory, "out/models")
         XCTAssertEqual(invocation.only, ["product_right", "validate_01_BowlKeysOnly", "product_left"])
         // Selected files come in write order, whatever the order on the command line.
@@ -60,7 +61,11 @@ final class ArgumentParserTests: XCTestCase {
             (["--bogus"], "unknown option '--bogus'"),
             (["build"], "unknown command 'build'"),
             (["generate", "extra"], "unexpected argument 'extra'"),
-            (["--thumb-cluster", "split"], "unknown thumb cluster 'split', expected one of: dactyl, manuform"),
+            (
+                ["--thumb-cluster", "split"],
+                "unknown thumb cluster 'split', expected one of: dactyl, manuform, three-keys, four-keys, five-keys, six-keys"
+            ),
+            (["--bowl", "flat"], "unknown bowl 'flat', expected one of: classic, level-pinky"),
             (["-o"], "missing value for -o"),
             (["-o", ""], "the output directory is empty"),
             (["--caps=yes"], "option --caps doesn't take a value"),

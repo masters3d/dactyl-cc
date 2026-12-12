@@ -43,15 +43,19 @@ Foundation.
 ```
 swift run -c release dactyl -o out                  # the files the C++ program writes
 swift run -c release dactyl --thumb-cluster manuform --caps -o out
+swift run -c release dactyl --bowl level-pinky --thumb-cluster five-keys -o out
+swift run -c release dactyl layouts                 # the bowls and thumb clusters to choose from
 swift run -c release dactyl help
 ```
 
 | Command | What it does |
 | --- | --- |
-| `dactyl [generate] [options]` | Writes the `.scad` files to `-o <dir>` (default `.`) and prints the C++ program's log. |
+| `dactyl [generate] [options]` | Writes the `.scad` files to `-o <dir>` (default `.`) and prints the C++ program's log. Warns on stderr about the problems `check` finds. |
 | `dactyl verify <dir> [options]` | Compares the generated files with the ones in `<dir>`, and the log with `<dir>/stdout.txt`. |
 | `dactyl digest [options] [--check <manifest>]` | Prints (or checks) the SHA-256 of every file, like `sha256sum *`. |
 | `dactyl list [options]` | Prints the names of the files that would be written. |
+| `dactyl check [options]` | Looks for problems with the case: walls that cross, keys outside the walls or on top of each other, switches that don't fit. |
+| `dactyl layouts` | Prints the bowls and thumb clusters to choose from. |
 
 The options match the `constexpr` flags at the top of `src/dactyl.cc`:
 * `--thumb-cluster dactyl|manuform` sets `isDefaultDactlyThumbCluster`.
@@ -59,9 +63,35 @@ The options match the `constexpr` flags at the top of `src/dactyl.cc`:
 * `--test-keys` sets `kWriteTestKeys`.
 * `--no-intermediate` turns off `kCreateIntermediateArtifacts`.
 
-`--only a,b` limits a command to some of the files.
+`--bowl <name>` and the other `--thumb-cluster` names pick layouts the C++ program doesn't have.
+The output matches the C++ program for the default bowl (`classic`) with the `dactyl` or `manuform`
+thumb cluster. `--only a,b` limits a command to some of the files.
 
-### Layout
+### Changing the keyboard
+
+A `KeyboardLayout` describes the keyboard as plain values: the bowl's columns, the thumb cluster, and
+where they sit. Change one and generate:
+
+```swift
+var layout = KeyboardLayout.classic
+// The pinky columns as low as the ring finger column (the level-pinky preset).
+layout.bowl[column: "pinky"].height = .level(with: "ring")
+layout.bowl[column: "outer pinky"].height = .level(with: "pinky")
+// Generated thumb clusters are columns of keys, left to right, with key positions along each
+// column in millimeters. The plate, walls, screws and the bridge to the bowl follow the keys.
+layout.thumbCluster = ThumbClusterLayout(
+    anchor: ThumbClusterLayout.manuform.anchor,
+    keys: .columns([ThumbColumn(0, 19), ThumbColumn(0, 19), ThumbColumn(-9.5)])
+)
+print(layout.geometryProblems())  // [] when the case can be built
+let output = DactylGenerator(options: DactylOptions(layout: layout)).generate()
+```
+
+To offer a layout on the command line, add a `LayoutPreset` to
+`Sources/DactylCC/Layout/Presets.swift`. `LayoutTests` checks that every bowl and thumb cluster
+preset builds a case without problems.
+
+### Code structure
 
 The package is split into layers, so the geometry can be used without the command line tool:
 
@@ -70,8 +100,11 @@ The package is split into layers, so the geometry can be used without the comman
 * `KeyGeometry`: `Key`, transforms, connectors, and switch and cap models from `src/util`. It repeats
   the glm float math operation by operation, so the numbers round the same way as in C++.
 * `DactylCC`: the keyboard itself, from `src/dactyl.cc` and `src/key_data.cc`.
-  * `KeyData.swift` places the keys.
-  * The `Pipeline*.swift` files build the bowl, the thumb cluster and the walls.
+  * `Layout/`: `KeyboardLayout`, `BowlLayout`, `ThumbClusterLayout` and the presets.
+  * `Geometry/`: places the keys of a layout (`BowlBuilder`), builds the thumb clusters
+    (`ClassicThumbCluster` is the C++ code, `ColumnThumbCluster` works out the plate and walls from
+    the keys) and checks the result (`GeometryCheck`).
+  * `Case/`: builds the plate, the walls, the screw holes and the bottom from the placed keys.
   * `DactylGenerator(options:).generate()` returns the models and the log.
 * `DactylCLI` and `dactyl`: argument parsing and the commands above.
 
